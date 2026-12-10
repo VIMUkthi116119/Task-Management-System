@@ -4,17 +4,18 @@ import { StatsCards } from '../components/StatsCards';
 import { FilterBar } from '../components/FilterBar';
 import { KanbanBoard } from '../components/KanbanBoard';
 import { TaskModal } from '../components/TaskModal';
+import { ReminderToast } from '../components/ReminderToast';
 import { useAuth } from '../context/AuthContext';
-import { adminApi, notificationApi, taskApi } from '../services/api';
+import { adminApi, taskApi } from '../services/api';
 import {
   CreateTaskDTO,
-  NotificationItem,
   Task,
   TaskStatus,
   UserRole,
   UserWithStats,
 } from '../types';
 import { useDebounce } from '../hooks/useDebounce';
+import { useNotifications } from '../hooks/useNotifications';
 import {
   AlertCircle,
   BellRing,
@@ -40,9 +41,16 @@ export const AdminDashboardPage: React.FC = () => {
   const [assignedToFilter, setAssignedToFilter] = useState('all');
   const debouncedSearch = useDebounce(search, 300);
 
-  // Notifications
-  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
-  const [unreadCount, setUnreadCount] = useState(0);
+  // Notifications & side popup toasts
+  const {
+    notifications,
+    unreadCount,
+    toasts,
+    dismissToast,
+    markAsRead,
+    markAllAsRead,
+    refreshNotifications,
+  } = useNotifications();
   const [reminderBanner, setReminderBanner] = useState<string | null>(null);
   const [runningReminders, setRunningReminders] = useState(false);
 
@@ -57,16 +65,6 @@ export const AdminDashboardPage: React.FC = () => {
   const [newRole, setNewRole] = useState<UserRole>('member');
   const [creatingUser, setCreatingUser] = useState(false);
   const [userFormMsg, setUserFormMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
-
-  const loadNotifications = useCallback(async () => {
-    try {
-      const res = await notificationApi.getNotifications();
-      setNotifications(res.notifications);
-      setUnreadCount(res.unreadCount);
-    } catch {
-      // ignore transient notification polling errors
-    }
-  }, []);
 
   const loadUsers = useCallback(async () => {
     try {
@@ -98,8 +96,7 @@ export const AdminDashboardPage: React.FC = () => {
 
   useEffect(() => {
     loadUsers();
-    loadNotifications();
-  }, [loadUsers, loadNotifications]);
+  }, [loadUsers]);
 
   const handleSaveTask = async (dto: CreateTaskDTO) => {
     if (editingTask) {
@@ -194,7 +191,7 @@ export const AdminDashboardPage: React.FC = () => {
           : 'Scheduled reminder check complete: no new due tasks needing reminders right now.'
       );
       await loadTasks();
-      await loadNotifications();
+      await refreshNotifications();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to trigger reminders';
       setError(msg);
@@ -216,15 +213,9 @@ export const AdminDashboardPage: React.FC = () => {
         onLogout={logout}
         notifications={notifications}
         unreadCount={unreadCount}
-        onMarkAsRead={async (id) => {
-          await notificationApi.markAsRead(id);
-          await loadNotifications();
-        }}
-        onMarkAllAsRead={async () => {
-          await notificationApi.markAllAsRead();
-          await loadNotifications();
-        }}
-        onRefreshNotifications={loadNotifications}
+        onMarkAsRead={markAsRead}
+        onMarkAllAsRead={markAllAsRead}
+        onRefreshNotifications={refreshNotifications}
       />
 
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
@@ -538,6 +529,12 @@ export const AdminDashboardPage: React.FC = () => {
         taskToEdit={editingTask}
         users={users}
         isAdmin={true}
+      />
+
+      <ReminderToast
+        toasts={toasts}
+        onDismiss={dismissToast}
+        onMarkAsRead={markAsRead}
       />
     </div>
   );

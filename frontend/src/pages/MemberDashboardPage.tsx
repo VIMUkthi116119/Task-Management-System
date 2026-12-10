@@ -4,10 +4,12 @@ import { StatsCards } from '../components/StatsCards';
 import { FilterBar } from '../components/FilterBar';
 import { KanbanBoard } from '../components/KanbanBoard';
 import { TaskModal } from '../components/TaskModal';
+import { ReminderToast } from '../components/ReminderToast';
 import { useAuth } from '../context/AuthContext';
-import { notificationApi, taskApi } from '../services/api';
-import { CreateTaskDTO, NotificationItem, Task, TaskStatus } from '../types';
+import { taskApi } from '../services/api';
+import { CreateTaskDTO, Task, TaskStatus } from '../types';
 import { useDebounce } from '../hooks/useDebounce';
+import { useNotifications } from '../hooks/useNotifications';
 import { AlertCircle, RefreshCw } from 'lucide-react';
 
 export const MemberDashboardPage: React.FC = () => {
@@ -20,21 +22,18 @@ export const MemberDashboardPage: React.FC = () => {
   const [priority, setPriority] = useState('all');
   const debouncedSearch = useDebounce(search, 300);
 
-  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
-  const [unreadCount, setUnreadCount] = useState(0);
+  const {
+    notifications,
+    unreadCount,
+    toasts,
+    dismissToast,
+    markAsRead,
+    markAllAsRead,
+    refreshNotifications,
+  } = useNotifications();
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingTask, setEditingTask] = useState<Task | null>(null);
-
-  const loadNotifications = useCallback(async () => {
-    try {
-      const res = await notificationApi.getNotifications();
-      setNotifications(res.notifications);
-      setUnreadCount(res.unreadCount);
-    } catch {
-      // ignore transient errors
-    }
-  }, []);
 
   const loadTasks = useCallback(async () => {
     try {
@@ -53,10 +52,6 @@ export const MemberDashboardPage: React.FC = () => {
   useEffect(() => {
     loadTasks();
   }, [loadTasks]);
-
-  useEffect(() => {
-    loadNotifications();
-  }, [loadNotifications]);
 
   const handleSaveTask = async (dto: CreateTaskDTO) => {
     if (editingTask) {
@@ -115,15 +110,9 @@ export const MemberDashboardPage: React.FC = () => {
         onLogout={logout}
         notifications={notifications}
         unreadCount={unreadCount}
-        onMarkAsRead={async (id) => {
-          await notificationApi.markAsRead(id);
-          await loadNotifications();
-        }}
-        onMarkAllAsRead={async () => {
-          await notificationApi.markAllAsRead();
-          await loadNotifications();
-        }}
-        onRefreshNotifications={loadNotifications}
+        onMarkAsRead={markAsRead}
+        onMarkAllAsRead={markAllAsRead}
+        onRefreshNotifications={refreshNotifications}
       />
 
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
@@ -175,6 +164,12 @@ export const MemberDashboardPage: React.FC = () => {
         onClose={() => setIsModalOpen(false)}
         onSubmit={handleSaveTask}
         taskToEdit={editingTask}
+      />
+
+      <ReminderToast
+        toasts={toasts}
+        onDismiss={dismissToast}
+        onMarkAsRead={markAsRead}
       />
     </div>
   );
