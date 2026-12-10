@@ -1,12 +1,14 @@
 import React, { useState, useEffect } from 'react';
-import { X, Calendar, AlertCircle } from 'lucide-react';
-import { CreateTaskDTO, Task, TaskPriority, TaskStatus } from '../types';
+import { X, Calendar, AlertCircle, UserCheck } from 'lucide-react';
+import { CreateTaskDTO, Task, TaskPriority, TaskStatus, UserWithStats } from '../types';
 
 interface TaskModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSubmit: (dto: CreateTaskDTO) => Promise<void>;
   taskToEdit?: Task | null;
+  users?: UserWithStats[];
+  isAdmin?: boolean;
 }
 
 export const TaskModal: React.FC<TaskModalProps> = ({
@@ -14,12 +16,15 @@ export const TaskModal: React.FC<TaskModalProps> = ({
   onClose,
   onSubmit,
   taskToEdit,
+  users = [],
+  isAdmin = false,
 }) => {
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [status, setStatus] = useState<TaskStatus>('todo');
   const [priority, setPriority] = useState<TaskPriority>('medium');
   const [dueDate, setDueDate] = useState('');
+  const [assignedTo, setAssignedTo] = useState<string>('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -30,12 +35,14 @@ export const TaskModal: React.FC<TaskModalProps> = ({
       setStatus(taskToEdit.status);
       setPriority(taskToEdit.priority);
       setDueDate(taskToEdit.due_date ? taskToEdit.due_date.slice(0, 10) : '');
+      setAssignedTo(taskToEdit.assigned_to ? String(taskToEdit.assigned_to) : '');
     } else {
       setTitle('');
       setDescription('');
       setStatus('todo');
       setPriority('medium');
       setDueDate('');
+      setAssignedTo('');
     }
     setError(null);
   }, [taskToEdit, isOpen]);
@@ -52,16 +59,21 @@ export const TaskModal: React.FC<TaskModalProps> = ({
     try {
       setLoading(true);
       setError(null);
-      await onSubmit({
+      const payload: CreateTaskDTO = {
         title: title.trim(),
         description: description.trim() ? description.trim() : null,
         status,
         priority,
         due_date: dueDate ? dueDate : null,
-      });
+      };
+      if (isAdmin) {
+        payload.assigned_to = assignedTo ? parseInt(assignedTo, 10) : null;
+      }
+      await onSubmit(payload);
       onClose();
-    } catch (err: any) {
-      setError(err.message || 'Failed to save task');
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Failed to save task';
+      setError(msg);
     } finally {
       setLoading(false);
     }
@@ -149,19 +161,46 @@ export const TaskModal: React.FC<TaskModalProps> = ({
             </div>
           </div>
 
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
-              Due Date
-            </label>
-            <div className="relative">
-              <Calendar className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input
-                type="date"
-                value={dueDate}
-                onChange={(e) => setDueDate(e.target.value)}
-                className="w-full pl-10 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 text-slate-800"
-              />
+          <div className={`grid grid-cols-1 ${isAdmin ? 'sm:grid-cols-2' : ''} gap-4`}>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
+                Due Date (Triggers Reminder)
+              </label>
+              <div className="relative">
+                <Calendar className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="date"
+                  value={dueDate}
+                  onChange={(e) => setDueDate(e.target.value)}
+                  className="w-full pl-10 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 text-slate-800"
+                />
+              </div>
             </div>
+
+            {isAdmin && (
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
+                  Assign To Member
+                </label>
+                <div className="relative">
+                  <UserCheck className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <select
+                    value={assignedTo}
+                    onChange={(e) => setAssignedTo(e.target.value)}
+                    className="w-full pl-10 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 text-slate-800"
+                  >
+                    <option value="">Unassigned</option>
+                    {users
+                      .filter((u) => u.is_active === 1)
+                      .map((u) => (
+                        <option key={u.id} value={u.id}>
+                          {u.name} ({u.role})
+                        </option>
+                      ))}
+                  </select>
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="pt-4 flex items-center justify-end gap-3 border-t border-slate-100">

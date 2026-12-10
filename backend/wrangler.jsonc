@@ -1,0 +1,27 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "task-manager-api",
+  "main": "src/index.ts",
+  "compatibility_date": "2024-04-05",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+
+  // Cloudflare D1 Serverless SQLite Database Binding
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "task-manager-db",
+      "database_id": "6cae826e-62ed-49d3-8ee7-7a4dc7800335"
+    }
+  ],
+
+  // Environment variables (override JWT_SECRET in production via `wrangler secret put JWT_SECRET`)
+  "vars": {
+    "JWT_SECRET": "taskflow-edge-jwt-secret-change-in-prod-2026"
+  },
+
+  // Cloudflare Cron Triggers: checks upcoming due tasks every hour and sends reminders
+  "triggers": {
+    "crons": ["0 * * * *"]
+  }
+}
